@@ -1,0 +1,97 @@
+---
+title: "Marketing: whom should a bank call?"
+subtitle: "Bayesian analysis of 41,188 real phone-marketing contacts, with six concrete what-if questions"
+format:
+  html:
+    toc: true
+    embed-resources: true
+---
+
+::: {.callout-note}
+Numbers below come from `results/whatif.json`, produced by `analysis.py` with the default assumptions: **€5 per call**, **€60 net value per subscription**, so a call pays off when at least **8.3%** of calls convert. Change the assumptions at the top of `analysis.py` and re-run to get your own answers.
+:::
+
+## The decision
+
+A bank sells term deposits by phone. In the data, **11.3%** of 41,188 calls ended in a subscription. The manager has to decide:
+
+- which **client segments** to call,
+- **how many times** to call each client,
+- which **channel** to use,
+- and whether the campaign still pays when **interest rates** move.
+
+A point estimate is not enough. The manager also needs to know **how sure** each answer is.
+
+## The approach
+
+- **Data:** UCI Bank Marketing, a Portuguese bank's campaigns from 2008 to 2010 (Moro, Cortez & Rita, 2014; CC BY 4.0). Call length is left out, because it is only known after the call.
+- **Human knowledge:** the cost and value of a call, and a prior expectation of about 10% conversion.
+- **Model:** hierarchical Bayesian logistic regression. Job and education groups are *partially pooled*, so a small group with a lucky streak is pulled towards the average until the evidence is strong.
+- **Honesty check:** the model was fitted on 80% of the contacts and tested on the other 20%, which it never saw.
+
+![Predicted vs observed conversion on held-out clients. Points near the diagonal mean the predictions can be trusted. For the best prospects the model is slightly cautious (it predicts 41%, reality was 48%).](results/calibration.png){width=55%}
+
+## Six what-if questions
+
+### 1. "Students convert at 31%, and clients with no schooling at 22%. Is that real?"
+
+![](results/segments.png)
+
+- **Students (30%, range 28–33%) and retirees (24%) are real winners.** The evidence is strong enough that the model barely shrinks them.
+- **Clients with no schooling: noise.** The 22% comes from only **18 calls**. After pooling, their odds are no different from average (×1.01, range 0.84–1.25), with only a **53% chance** they are better at all.
+- **Blue-collar clients lose money.** 6.9% conversion and no chance of reaching break-even: 9,254 calls cost about €46,000 and brought in about €38,000.
+- **Services and entrepreneurs are a coin flip** (55% and 63% chance of beating break-even). These are the segments where a small test campaign is worth more than a decision.
+
+### 2. "We have budget for 2,000 calls. What if we let the model choose whom to call?"
+
+Tested on held-out clients the model had never seen:
+
+| | Expected sales | Likely range (90%) | Actually happened | Profit |
+|---|---|---|---|---|
+| 2,000 random clients | 227 | 205–247 | **242** | ≈ €3,600 |
+| 2,000 model-chosen clients | 579 | 541–614 | **613** | ≈ €24,700 |
+
+**About 350 extra subscriptions and roughly seven times the profit for the same budget.** Both real outcomes fell inside the predicted ranges.
+
+### 3. "What if we stop after 3 calls per client?"
+
+- 7,635 clients were called 4 or more times. Their extra calls totalled **28,044 calls (€140,000)**.
+- Those extra calls produced **555 subscriptions (≈ €33,000)**. That's about **50 calls per sale**, or €250 spent to earn €60.
+- **A cap at 3 calls is profitable with near certainty**, saving roughly €100,000 net. The model agrees: expected loss 594 sales (range 561–626), in every simulated scenario smaller than the savings.
+
+### 4. "What if interest rates rise from 1% to 4%?"
+
+![](results/whatif_interest_rate.png)
+
+| 3-month Euribor | Expected conversion |
+|---|---|
+| 1% | 21.6% |
+| 2% | 15.5% |
+| 3% | 10.9% |
+| 4% | **7.5%, below break-even** |
+
+**Above roughly 3.7%, an untargeted campaign loses money.** At that point only the profitable segments from question 1 should be called.
+
+### 5. "What if we move our landline contacts to mobile numbers?"
+
+- 15,044 clients were reached on a landline, converting at **5.2%**.
+- As mobile contacts the model expects **6.9%**, about **270 extra sales** (range 210–330).
+- **But 6.9% is still below break-even.** Switching channel alone does not make these clients worth calling; it has to be combined with targeting.
+
+### 6. "What if we only re-contact clients who said yes last time?"
+
+- 1,373 clients subscribed in the previous campaign. **65% of them subscribe again** (range 63–68%), eight times the break-even rate.
+- **This is the cheapest win in the data: call these clients first, every campaign.**
+
+## What this means for the manager
+
+1. **Call previous subscribers first**, then students and retirees.
+2. **Stop at 3 calls.**
+3. **Pause blue-collar contacts** and **run a small test** on services and entrepreneurs before deciding.
+4. **Re-check the plan when Euribor passes about 3.5%.**
+
+## Caveats
+
+- **Association, not proof of cause.** The data is observational. "Mobile converts better" may partly reflect *who* has a mobile number on file. Questions 4 and 5 should be confirmed with a small randomised test before a large change.
+- **Interest rate and time overlap.** Low rates coincide with the later, smaller campaigns of 2009–2010, so the rate curve also absorbs some changes in how campaigns were run.
+- **Different market, same method.** The numbers describe Portugal in 2008–2010. A Danish client would fit the same model to their own data.

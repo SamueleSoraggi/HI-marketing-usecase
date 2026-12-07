@@ -1,0 +1,303 @@
+{
+  "assumptions": {
+    "cost_per_call": 5.0,
+    "value_per_sale": 60.0,
+    "prior_rate": 0.1,
+    "break_even_rate": 0.0833
+  },
+  "data": {
+    "contacts": 41188,
+    "train": 32912,
+    "holdout": 8276,
+    "overall_rate": 0.1127
+  },
+  "diagnostics": {
+    "max_rhat": 1.006,
+    "min_ess": 793,
+    "divergences": 0
+  },
+  "calibration": {
+    "pred": [
+      0.027,
+      0.034,
+      0.04,
+      0.046,
+      0.053,
+      0.062,
+      0.091,
+      0.157,
+      0.214,
+      0.414
+    ],
+    "obs": [
+      0.041,
+      0.046,
+      0.044,
+      0.037,
+      0.062,
+      0.051,
+      0.066,
+      0.111,
+      0.218,
+      0.476
+    ]
+  },
+  "q1_segments": [
+    {
+      "job": "student",
+      "contacts": 875,
+      "raw_rate": 0.314,
+      "model": {
+        "median": 0.301,
+        "lo90": 0.277,
+        "hi90": 0.328
+      },
+      "p_above_break_even": 1.0
+    },
+    {
+      "job": "retired",
+      "contacts": 1720,
+      "raw_rate": 0.252,
+      "model": {
+        "median": 0.242,
+        "lo90": 0.227,
+        "hi90": 0.259
+      },
+      "p_above_break_even": 1.0
+    },
+    {
+      "job": "unemployed",
+      "contacts": 1014,
+      "raw_rate": 0.142,
+      "model": {
+        "median": 0.138,
+        "lo90": 0.123,
+        "hi90": 0.156
+      },
+      "p_above_break_even": 1.0
+    },
+    {
+      "job": "admin.",
+      "contacts": 10422,
+      "raw_rate": 0.13,
+      "model": {
+        "median": 0.129,
+        "lo90": 0.124,
+        "hi90": 0.135
+      },
+      "p_above_break_even": 1.0
+    },
+    {
+      "job": "management",
+      "contacts": 2924,
+      "raw_rate": 0.112,
+      "model": {
+        "median": 0.115,
+        "lo90": 0.106,
+        "hi90": 0.125
+      },
+      "p_above_break_even": 1.0
+    },
+    {
+      "job": "unknown",
+      "contacts": 330,
+      "raw_rate": 0.112,
+      "model": {
+        "median": 0.112,
+        "lo90": 0.092,
+        "hi90": 0.134
+      },
+      "p_above_break_even": 0.987
+    },
+    {
+      "job": "self-employed",
+      "contacts": 1421,
+      "raw_rate": 0.105,
+      "model": {
+        "median": 0.109,
+        "lo90": 0.095,
+        "hi90": 0.122
+      },
+      "p_above_break_even": 0.998
+    },
+    {
+      "job": "technician",
+      "contacts": 6743,
+      "raw_rate": 0.108,
+      "model": {
+        "median": 0.108,
+        "lo90": 0.102,
+        "hi90": 0.115
+      },
+      "p_above_break_even": 1.0
+    },
+    {
+      "job": "housemaid",
+      "contacts": 1060,
+      "raw_rate": 0.1,
+      "model": {
+        "median": 0.094,
+        "lo90": 0.08,
+        "hi90": 0.109
+      },
+      "p_above_break_even": 0.901
+    },
+    {
+      "job": "entrepreneur",
+      "contacts": 1456,
+      "raw_rate": 0.085,
+      "model": {
+        "median": 0.086,
+        "lo90": 0.074,
+        "hi90": 0.097
+      },
+      "p_above_break_even": 0.629
+    },
+    {
+      "job": "services",
+      "contacts": 3969,
+      "raw_rate": 0.081,
+      "model": {
+        "median": 0.084,
+        "lo90": 0.076,
+        "hi90": 0.092
+      },
+      "p_above_break_even": 0.546
+    },
+    {
+      "job": "blue-collar",
+      "contacts": 9254,
+      "raw_rate": 0.069,
+      "model": {
+        "median": 0.069,
+        "lo90": 0.065,
+        "hi90": 0.073
+      },
+      "p_above_break_even": 0.0
+    }
+  ],
+  "q1_illiterate": {
+    "contacts": 18,
+    "raw_rate": 0.222,
+    "odds_multiplier": {
+      "median": 1.01,
+      "lo90": 0.84,
+      "hi90": 1.25
+    },
+    "p_better_than_average": 0.533
+  },
+  "q2_targeting": {
+    "calls": 2000,
+    "expected_sales_targeted": {
+      "median": 578.0,
+      "lo90": 564.0,
+      "hi90": 593.0
+    },
+    "expected_sales_random": {
+      "median": 226.0,
+      "lo90": 221.0,
+      "hi90": 232.0
+    },
+    "extra_sales": {
+      "median": 352.0,
+      "lo90": 341.0,
+      "hi90": 363.0
+    },
+    "predicted_sales_targeted": {
+      "median": 579.0,
+      "lo90": 541.0,
+      "hi90": 614.0
+    },
+    "predicted_sales_random": {
+      "median": 227.0,
+      "lo90": 205.0,
+      "hi90": 247.0
+    },
+    "observed_sales_targeted": 613,
+    "observed_sales_random": 242,
+    "profit_targeted_eur": {
+      "median": 24677.0,
+      "lo90": 23838.0,
+      "hi90": 25599.0
+    },
+    "profit_random_eur": {
+      "median": 3583.0,
+      "lo90": 3279.0,
+      "hi90": 3908.0
+    }
+  },
+  "q3_cap_at_3_calls": {
+    "clients_affected": 7635,
+    "calls_saved": 28044,
+    "observed_sales_after_call_3": 555,
+    "expected_sales_lost": {
+      "median": 594.0,
+      "lo90": 561.0,
+      "hi90": 626.0
+    },
+    "money_saved_eur": 140220.0,
+    "value_lost_eur": {
+      "median": 35636.0,
+      "lo90": 33655.0,
+      "hi90": 37535.0
+    },
+    "p_cap_is_profitable": 1.0
+  },
+  "q4_interest_rate": {
+    "euribor_1.0": {
+      "median": 0.216,
+      "lo90": 0.208,
+      "hi90": 0.224
+    },
+    "euribor_2.0": {
+      "median": 0.155,
+      "lo90": 0.151,
+      "hi90": 0.159
+    },
+    "euribor_3.0": {
+      "median": 0.109,
+      "lo90": 0.106,
+      "hi90": 0.112
+    },
+    "euribor_4.0": {
+      "median": 0.075,
+      "lo90": 0.072,
+      "hi90": 0.078
+    },
+    "euribor_5.0": {
+      "median": 0.051,
+      "lo90": 0.048,
+      "hi90": 0.054
+    },
+    "p_below_break_even_at_4pct": 1.0
+  },
+  "q5_landline_to_mobile": {
+    "clients": 15044,
+    "rate_as_landline": {
+      "median": 0.052,
+      "lo90": 0.048,
+      "hi90": 0.055
+    },
+    "rate_as_mobile": {
+      "median": 0.069,
+      "lo90": 0.066,
+      "hi90": 0.072
+    },
+    "extra_sales": {
+      "median": 267.0,
+      "lo90": 208.0,
+      "hi90": 331.0
+    },
+    "p_improves": 1.0
+  },
+  "q6_previous_successes": {
+    "clients": 1373,
+    "raw_rate": 0.651,
+    "model": {
+      "median": 0.653,
+      "lo90": 0.63,
+      "hi90": 0.676
+    },
+    "p_above_50pct": 1.0
+  }
+}
