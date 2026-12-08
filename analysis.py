@@ -217,7 +217,68 @@ def main():
     fig.savefig(OUT / "segments.png", dpi=150); plt.close(fig)
 
     (OUT / "whatif.json").write_text(json.dumps(R, indent=2))
+    export_web(P, d, hold, ph, pm_h, jobs, edus, base, grid)
     print(json.dumps(R, indent=2))
+
+
+def export_web(P, d, hold, ph, pm_h, jobs, edus, base, grid, S=200):
+    """Posterior draws the interactive page (report.qmd) needs, so sliders compute in the browser."""
+    r = lambda x, k=4: np.round(np.asarray(x, float), k).tolist()
+    Q = Post.__new__(Post)  # first S draws keep the file small
+    for k in ["a", "b", "job_eff", "edu_eff"]:
+        setattr(Q, k, getattr(P, k)[:S])
+    rate = lambda df: prob(Q, design(df, jobs, edus)).mean(1)  # noqa: E731
+    W = {"overall_rate": round(d.y.mean(), 4), "noise": r(np.random.default_rng(SEED).standard_normal(S), 3)}
+
+    # Effects as odds multipliers (how much each factor multiplies the odds of a sale)
+    b = P.b
+    eff = [("Mobile instead of landline", b[:, 0]), ("Previous campaign: no sale", b[:, 1]),
+           ("Previous campaign: sale", b[:, 2]), ("Twice as many calls", b[:, 3] * np.log(2)),
+           ("Euribor +1 point", b[:, 4])]
+    eff += [(f"Job: {j}", P.job_eff[:, i]) for i, j in enumerate(jobs)]
+    eff += [(f"Education: {e}", P.edu_eff[:, i]) for i, e in enumerate(edus)]
+    W["effects"] = [dict(name=n, **{k: round(float(v), 3) for k, v in zip(["lo", "mid", "hi"], np.exp(np.percentile(x, [5, 50, 95])))})
+                    for n, x in eff]
+
+    # Pooling demo: prior for a brand-new segment implied by the fitted spread between job groups
+    s_job = P.job_eff.std(1)
+    lg = np.log(W["overall_rate"] / (1 - W["overall_rate"]))
+    new = 1 / (1 + np.exp(-(lg + s_job * np.random.default_rng(SEED).standard_normal(len(s_job)))))
+    m, v = new.mean(), new.var()
+    k = m * (1 - m) / v - 1
+    W["pool_prior"] = dict(alpha=round(m * k, 2), beta=round((1 - m) * k, 2))
+
+    W["segments"] = [dict(job=j, n=int(d.job.eq(j).sum()), raw=round(d.y[d.job.eq(j)].mean(), 4),
+                          draws=r(rate(d[d.job.eq(j)]))) for j in jobs]
+
+    # Targeting: cumulative expected sales when calling held-out clients best-first
+    order = np.argsort(-pm_h)
+    Ns = np.arange(100, len(hold) + 1, 100)
+    cum = np.cumsum(ph[:S, order], axis=1)[:, Ns - 1]
+    W["targeting"] = dict(N=Ns.tolist(), targeted=[r(c, 1) for c in cum.T], pool=len(hold),
+                          random_rate=r(ph[:S].mean(1)),
+                          observed=np.cumsum(hold.y.to_numpy()[order])[Ns - 1].tolist(),
+                          observed_rate=round(hold.y.mean(), 4))
+
+    # Call cap: for a cap of k calls, the calls saved and the sales that happened after call k
+    W["cap"] = []
+    for cap in range(1, 11):
+        over = d[d.campaign > cap]
+        W["cap"].append(dict(cap=cap, clients=len(over), calls_saved=int((over.campaign - cap).sum()),
+                             observed_lost=int(over.y.sum()), lost=r(prob(Q, design(over, jobs, edus)).sum(1), 1)))
+
+    # Interest rate curves: all clients and each job
+    curves = {"All clients": [r(rate(base.assign(euribor3m=e))) for e in grid]}
+    for j in jobs:
+        bj = d[d.job.eq(j)].sample(min(1500, d.job.eq(j).sum()), random_state=SEED)
+        curves[j] = [r(rate(bj.assign(euribor3m=e))) for e in grid]
+    W["euribor"] = dict(grid=grid.tolist(), curves=curves)
+
+    tel = d[d.contact.eq("telephone")]
+    W["channel"] = dict(n=len(tel), landline=r(rate(tel)), mobile=r(rate(tel.assign(contact="cellular"))))
+    succ = d[d.poutcome.eq("success")]
+    W["previous"] = dict(n=len(succ), raw=round(succ.y.mean(), 4), draws=r(rate(succ)))
+    (OUT / "web.json").write_text(json.dumps(W, separators=(",", ":")))
 
 
 if __name__ == "__main__":

@@ -34,25 +34,29 @@ Hierarchical Bayesian logistic regression (PyMC):
 - Fixed effects: **contact channel** (mobile vs landline), **previous campaign outcome**, **number of calls** this campaign (log scale), and the **3-month Euribor** rate.
 - Fitted on a random 80% of contacts; the other 20% are held out to check the predictions.
 
-## "What if" questions answered
+## The interactive page
 
-1. **Students convert at 31% and "illiterate" clients at 22%. Is that real, and which segments are worth calling at all?**
-2. **We have budget for 2,000 calls. How many more subscriptions if we call the model's top 2,000 instead of 2,000 random clients?**
-3. **What if we stop after 3 calls per client?** Money saved vs sales lost.
-4. **What if interest rates rise from 1% to 4%?** Does the campaign still pay?
-5. **What if we move landline contacts to mobile numbers?**
-6. **What if we only re-contact clients who said yes last time?**
+`report.qmd` renders to a single interactive web page (Quarto + Observable JS). It explains the Bayesian model in plain language, shows partial pooling live, and turns each what-if question into sliders and buttons that recompute the chart and the answer in the browser from 200 posterior draws (`results/web.json`). Cost per call and value per sale sit in a bar that stays visible while scrolling, and every answer follows them.
 
-Answers, with 90% credible intervals, are in `report.qmd` (rendered) and `results/whatif.json` (raw).
+Six what-if questions:
+
+1. **Which segments are worth calling?** Call / test first / skip, by probability of beating break-even.
+2. **What if the model picks whom to call, for a budget of N calls?** Checked against what really happened on held-out clients; also finds the most profitable budget.
+3. **What if we cap the number of calls per client?** Money saved vs sales lost, and the best cap for your numbers.
+4. **What if interest rates change?** Conversion vs Euribor, for all clients or one job group.
+5. **What if we move landline clients to mobile?**
+6. **What if we start with last campaign's buyers?**
 
 ## Run it
 
 ```bash
 pip install -r requirements.txt
-python analysis.py        # first run fits the model (~10 min), later runs reuse results/posterior.npz
+python analysis.py        # first run fits the model (~10 min); later runs reuse results/posterior.npz
 python test_analysis.py   # sanity checks on the saved results
-quarto render report.qmd  # optional: the readable report
+quarto preview report.qmd # the interactive page (needs internet for the chart libraries)
 ```
+
+To move the page into the HI homepage, copy `report.qmd`, `styles.css` and `results/web.json` + `results/whatif.json` into a use-case folder there. The "Let's talk" link points to `../about.qmd`, which exists in the homepage repo.
 
 ## Caveats
 

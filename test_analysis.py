@@ -30,3 +30,9 @@ for k, v in R["q4_interest_rate"].items():
         assert ordered(v), (k, v)
 
 print("all checks passed")
+
+# The interactive page's data must exist and cover every section.
+W = json.loads((Path(__file__).parent / "results" / "web.json").read_text())
+assert {"effects", "pool_prior", "segments", "targeting", "cap", "euribor", "channel", "previous"} <= W.keys()
+assert all(len(s["draws"]) == len(W["noise"]) for s in W["segments"])
+print("web.json checks passed")

@@ -1,97 +1,447 @@
 ---
-title: "Marketing: whom should a bank call?"
-subtitle: "Bayesian analysis of 41,188 real phone-marketing contacts, with six concrete what-if questions"
+title: "Who should we call?"
+subtitle: "How one bank could get **2.5 times more sales from the same phone budget**, and know how sure it can be of every number."
+description: "Interactive Bayesian analysis of 41,188 real marketing calls, with live what-if questions."
 format:
   html:
     toc: true
-    embed-resources: true
+    toc-title: "On this page"
+    css: styles.css
+    page-layout: article
+execute:
+  echo: false
 ---
 
-::: {.callout-note}
-Numbers below come from `results/whatif.json`, produced by `analysis.py` with the default assumptions: **€5 per call**, **€60 net value per subscription**, so a call pays off when at least **8.3%** of calls convert. Change the assumptions at the top of `analysis.py` and re-run to get your own answers.
+```{ojs}
+//| output: false
+W = FileAttachment("results/web.json").json()
+C = FileAttachment("results/whatif.json").json()
+q = (a, p) => d3.quantile(a, p)
+ci = a => ({lo: q(a, 0.05), mid: q(a, 0.5), hi: q(a, 0.95)})
+share = (a, f) => a.filter(f).length / a.length
+pct = d3.format(".1%")
+pct0 = d3.format(".0%")
+int = d3.format(",.0f")
+eur = x => (x < 0 ? "−€" : "€") + d3.format(",.0f")(Math.abs(x))
+navy = "#1f4e79"
+red = "#c0392b"
+green = "#2e7d4f"
+amber = "#c98a00"
+```
+
+::: {.hero-stats}
+::: {.stat}
+[2.5×]{.big}
+more sales from the same 2,000 calls, by letting the model pick whom to call
+:::
+::: {.stat}
+[€100,000+]{.big}
+saved by one simple rule: stop after the third call
+:::
+::: {.stat}
+[53%]{.big}
+the chance that a "22% conversion" segment is any better than average. It was noise.
+:::
 :::
 
-## The decision
+::: {.assumptions}
+[**Your numbers.** What a call costs and what a sale is worth set the break-even rate. Every chart and answer below follows them.]{.bar-title}
 
-A bank sells term deposits by phone. In the data, **11.3%** of 41,188 calls ended in a subscription. The manager has to decide:
+```{ojs}
+viewof cost = Inputs.range([1, 20], {value: 5, step: 0.5, label: "Cost per call (€)"})
+viewof value = Inputs.range([10, 200], {value: 60, step: 5, label: "Value of one sale (€)"})
+be = cost / value
+html`<div class="be">Break-even: <b>${pct(be)}</b> of calls must convert</div>`
+```
+:::
 
-- which **client segments** to call,
-- **how many times** to call each client,
-- which **channel** to use,
-- and whether the campaign still pays when **interest rates** move.
+## The problem every campaign has
 
-A point estimate is not enough. The manager also needs to know **how sure** each answer is.
+A bank calls its customers to sell term deposits. Every call costs agent time. Most calls end in "no".
 
-## The approach
+The marketing manager has the usual spreadsheet: conversion rates by segment, by month, by channel. It looks precise. It isn't. Some of those rates rest on thousands of calls, others on a handful. Some patterns are real, others are luck. **The spreadsheet can't tell which is which, and it never says how sure it is.**
 
-- **Data:** UCI Bank Marketing, a Portuguese bank's campaigns from 2008 to 2010 (Moro, Cortez & Rita, 2014; CC BY 4.0). Call length is left out, because it is only known after the call.
-- **Human knowledge:** the cost and value of a call, and a prior expectation of about 10% conversion.
-- **Model:** hierarchical Bayesian logistic regression. Job and education groups are *partially pooled*, so a small group with a lucky streak is pulled towards the average until the evidence is strong.
-- **Honesty check:** the model was fitted on 80% of the contacts and tested on the other 20%, which it never saw.
+So the real questions stay unanswered:
 
-![Predicted vs observed conversion on held-out clients. Points near the diagonal mean the predictions can be trusted. For the best prospects the model is slightly cautious (it predicts 41%, reality was 48%).](results/calibration.png){width=55%}
+- *Which customers are worth calling at all?*
+- *How many times should we try before giving up?*
+- *What happens to the campaign if interest rates move?*
+- *And for each answer: how confident can we be before we commit the budget?*
+
+This page answers those questions on **41,188 real phone calls** made by a Portuguese bank ([UCI Bank Marketing data](https://archive.ics.uci.edu/dataset/222/bank+marketing)). Everything below is live: **move the sliders and the answers recompute in your browser** from the fitted model. Start with your own cost per call and value per sale in the yellow bar: it stays with you down the page.
+
+## How the model thinks
+
+Most analytics answer *"what is the conversion rate?"* with a single number. A Bayesian model answers with **every plausible rate and how plausible each one is**. That is what turns a report into a decision tool: you can ask *"what is the chance this pays off?"* and get a straight answer.
+
+The model combines three ingredients:
+
+```{mermaid}
+%%| fig-width: 7
+flowchart LR
+  H["<b>Human knowledge</b><br/>typical conversion ~10%<br/>segments are related, not identical"] --> M
+  D["<b>Data</b><br/>41,188 calls<br/>job, education, channel,<br/>call count, past outcome,<br/>interest rate"] --> M
+  M(("<b>Bayesian<br/>model</b>")) --> P["<b>Answers with uncertainty</b><br/>chance of a sale per client<br/>with a credible range"]
+  P --> Q["<b>What-if questions</b><br/>change a decision,<br/>see the consequence"]
+```
+
+1. **Human knowledge.** Before seeing any data, a marketer knows conversion is usually around 10%, and that different job groups behave *somewhat* differently, but not wildly. That becomes the model's starting point (its *prior*).
+2. **Data.** Each call tells the model a little more. Large segments quickly speak for themselves. Small ones can't yet.
+3. **Partial pooling.** Segments learn from each other. A small group with a lucky streak is pulled back towards what similar groups do, until its own evidence is strong enough to stand alone.
+
+### See partial pooling at work
+
+Pick a segment, or set your own numbers. The grey curve is what the model expects *before* seeing the segment's own calls, based on all other segments. The dashed curve is what the segment's data says on its own. The blue curve is the model's answer: the two combined.
+
+```{ojs}
+presets = ({
+  "A tiny segment: 3 sales from 12 calls": {n: 12, k: 3},
+  "A first test: 2 sales from 5 calls": {n: 5, k: 2},
+  "Students: 275 sales from 875 calls": {n: 875, k: 275}
+})
+viewof preset = Inputs.radio(Object.keys(presets), {value: Object.keys(presets)[0]})
+viewof n = Inputs.range([1, 2000], {value: presets[preset].n, step: 1, label: "Calls made"})
+viewof kRaw = Inputs.range([0, 2000], {value: presets[preset].k, step: 1, label: "Sales"})
+```
+
+```{ojs}
+//| output: false
+k = Math.min(kRaw, n)
+xs = d3.range(0.0005, 1, 0.001)
+betaCurve = (a, b) => {
+  const lp = xs.map(x => (a - 1) * Math.log(x) + (b - 1) * Math.log(1 - x))
+  const m = d3.max(lp)
+  const p = lp.map(v => Math.exp(v - m))
+  const s = d3.sum(p)
+  return p.map(v => v / s)
+}
+A0 = W.pool_prior.alpha
+B0 = W.pool_prior.beta
+curPrior = betaCurve(A0, B0)
+curData = betaCurve(k + 1, n - k + 1)
+curPost = betaCurve(A0 + k, B0 + n - k)
+cdfAt = (p, x) => d3.sum(p.filter((_, i) => xs[i] <= x))
+postQ = pr => xs[d3.bisector(d => d).left(d3.cumsum(curPost), pr)]
+poolRows = [["Before the data (other segments)", curPrior], ["The segment's own data alone", curData], ["Model answer (combined)", curPost]]
+  .flatMap(([name, p]) => { const m = d3.max(p); return xs.map((x, i) => ({x, y: p[i] / m, name})) })
+```
+
+```{ojs}
+Plot.plot({
+  height: 240, marginLeft: 10,
+  x: {label: "Conversion rate →", tickFormat: ".0%", domain: [0, Math.max(0.5, Math.min(1, k / n + 0.15))]},
+  y: {axis: null, domain: [0, 1.15]},
+  color: {legend: true, domain: ["Before the data (other segments)", "The segment's own data alone", "Model answer (combined)"], range: ["#9aa5b1", "#555", navy]},
+  marks: [
+    Plot.areaY(poolRows.filter(d => d.name.startsWith("Model")), {x: "x", y: "y", fill: navy, fillOpacity: 0.15}),
+    Plot.line(poolRows.filter(d => !d.name.startsWith("The")), {x: "x", y: "y", z: "name", stroke: "name", strokeWidth: 2}),
+    Plot.line(poolRows.filter(d => d.name.startsWith("The")), {x: "x", y: "y", stroke: "name", strokeWidth: 2, strokeDasharray: "5,4"}),
+    Plot.ruleX([be], {stroke: red, strokeDasharray: "3,3"}),
+    Plot.text([be], {x: d => d, y: 1.05, text: () => "break-even", fill: red, textAnchor: "start", dx: 4})
+  ]
+})
+```
+
+```{ojs}
+md`**${k} sales from ${n} calls** looks like **${pct(k / n)}**. The model says **${pct(postQ(0.5))}** (90% range ${pct(postQ(0.05))}–${pct(postQ(0.95))}), a **${pct0(1 - cdfAt(curPost, W.overall_rate))} chance** that it beats the average segment, and a **${pct0(1 - cdfAt(curPost, be))} chance** that calling it pays off. ${n < 60 ? "With this little evidence, the model trusts what it knows from other segments more than the segment's own numbers." : "With this much evidence, the segment's own data dominates."}`
+```
+
+::: {.callout-note collapse="true"}
+## For the statisticians: the full model
+
+Each call $i$ results in a sale with probability $p_i$:
+
+$$
+\operatorname{logit} p_i = \alpha + u_{\text{job}[i]} + v_{\text{edu}[i]} + \beta_1\,\text{mobile}_i + \beta_2\,\text{prev.fail}_i + \beta_3\,\text{prev.success}_i + \beta_4 \log(\text{calls}_i) + \beta_5\,\text{Euribor}_i
+$$
+
+with hierarchical (partially pooled) group effects $u_j \sim \mathcal N(0, \sigma_{\text{job}})$, $v_e \sim \mathcal N(0, \sigma_{\text{edu}})$, priors $\alpha \sim \mathcal N(\operatorname{logit} 0.10,\,1)$, $\beta \sim \mathcal N(0, 1)$, $\sigma \sim \text{Half-Normal}(0.5)$.
+
+Fitted in PyMC with NUTS (4 chains × 1,000 draws, R̂ ≤ 1.006, no divergences) on a random 80% of calls; the other 20% are held out to test predictions. Call duration is excluded because it is only known after the call. The demo above is a simplified one-segment version (Beta-Binomial) of the same pooling idea, with the prior taken from the fitted spread between job groups.
+:::
+
+### What drives a sale
+
+Each bar shows how much a factor multiplies the odds of a sale, with its 90% credible range. Right of the line helps, left of it hurts.
+
+```{ojs}
+viewof effGroup = Inputs.radio(["Campaign factors", "Job", "Education"], {value: "Campaign factors"})
+```
+
+```{ojs}
+effs = effGroup === "Campaign factors" ? W.effects.slice(0, 5)
+  : W.effects.filter(e => e.name.startsWith(effGroup)).map(e => ({...e, name: e.name.split(": ")[1]}))
+Plot.plot({
+  height: 40 + effs.length * 28, marginLeft: 190,
+  x: {type: "log", label: "Odds multiplier (log scale) →", grid: true},
+  y: {label: null, domain: d3.sort(effs, e => -e.mid).map(e => e.name)},
+  marks: [
+    Plot.ruleX([1], {stroke: "#888"}),
+    Plot.link(effs, {x1: "lo", x2: "hi", y1: "name", y2: "name", stroke: d => d.mid > 1 ? green : red, strokeWidth: 3}),
+    Plot.dot(effs, {x: "mid", y: "name", fill: d => d.mid > 1 ? green : red, r: 5,
+      tip: true, title: d => `${d.name}\n×${d.mid.toFixed(2)} (90%: ${d.lo.toFixed(2)}–${d.hi.toFixed(2)})`})
+  ]
+})
+```
+
+A client who bought in the last campaign has **about 5.6 times the odds** of buying again. Every extra percentage point of interest rate **cuts the odds by about a third**.
+
+### Can we trust it?
+
+The model never saw 8,276 of the calls. Grouped by predicted chance, its forecasts land close to what really happened. For the very best prospects it is slightly *cautious*: it predicted 41%, reality was 48%.
+
+```{ojs}
+calib = C.calibration.pred.map((p, i) => ({pred: p, obs: C.calibration.obs[i]}))
+Plot.plot({
+  height: 280, width: 320, grid: true,
+  x: {label: "Predicted →", tickFormat: ".0%", domain: [0, 0.55]},
+  y: {label: "↑ Observed", tickFormat: ".0%", domain: [0, 0.55]},
+  marks: [
+    Plot.line([[0, 0], [0.55, 0.55]], {stroke: "#bbb"}),
+    Plot.line(calib, {x: "pred", y: "obs", stroke: navy}),
+    Plot.dot(calib, {x: "pred", y: "obs", fill: navy, r: 4, tip: true,
+      title: d => `Predicted ${pct(d.pred)}, observed ${pct(d.obs)}`})
+  ]
+})
+```
 
 ## Six what-if questions
 
-### 1. "Students convert at 31%, and clients with no schooling at 22%. Is that real?"
+Each question below is a decision a marketing manager actually faces. Change the controls to explore it. The answer under each chart is recomputed from 200 draws of the model, so the ranges are real uncertainty, not decoration.
 
-![](results/segments.png)
+### 1. Which segments are worth calling?
 
-- **Students (30%, range 28–33%) and retirees (24%) are real winners.** The evidence is strong enough that the model barely shrinks them.
-- **Clients with no schooling: noise.** The 22% comes from only **18 calls**. After pooling, their odds are no different from average (×1.01, range 0.84–1.25), with only a **53% chance** they are better at all.
-- **Blue-collar clients lose money.** 6.9% conversion and no chance of reaching break-even: 9,254 calls cost about €46,000 and brought in about €38,000.
-- **Services and entrepreneurs are a coin flip** (55% and 63% chance of beating break-even). These are the segments where a small test campaign is worth more than a decision.
+Raw rates rank segments, but they don't say which differences are real. Here each segment gets a verdict: **call it** if we are at least 90% sure it beats break-even, **skip it** if we are 90% sure it doesn't, **test first** if the evidence can't yet tell.
 
-### 2. "We have budget for 2,000 calls. What if we let the model choose whom to call?"
+```{ojs}
+seg = W.segments.map(s => {
+  const c = ci(s.draws), p = share(s.draws, x => x > be)
+  return {...s, ...c, p, verdict: p >= 0.9 ? "Call" : p <= 0.1 ? "Skip" : "Test first", label: `${s.job} (${int(s.n)} calls)`}
+}).sort((a, b) => b.mid - a.mid)
+Plot.plot({
+  height: 380, marginLeft: 170,
+  x: {label: "Conversion rate →", tickFormat: ".0%", grid: true},
+  y: {label: null, domain: seg.map(d => d.label)},
+  color: {legend: true, domain: ["Call", "Test first", "Skip"], range: [green, amber, red]},
+  marks: [
+    Plot.ruleX([be], {stroke: red, strokeDasharray: "4,3"}),
+    Plot.link(seg, {x1: "lo", x2: "hi", y1: "label", y2: "label", stroke: "verdict", strokeWidth: 3}),
+    Plot.dot(seg, {x: "mid", y: "label", fill: "verdict", r: 5, tip: true,
+      title: d => `${d.job}: ${pct(d.mid)} (90%: ${pct(d.lo)}–${pct(d.hi)})\nRaw rate ${pct(d.raw)} from ${int(d.n)} calls\nChance it pays: ${pct0(d.p)}`}),
+    Plot.dot(seg, {x: "raw", y: "label", symbol: "times", stroke: "#777", r: 4})
+  ]
+})
+```
 
-Tested on held-out clients the model had never seen:
+```{ojs}
+callSeg = seg.filter(s => s.verdict === "Call")
+skipSeg = seg.filter(s => s.verdict === "Skip")
+testSeg = seg.filter(s => s.verdict === "Test first")
+md`At a break-even of **${pct(be)}**: **call** ${callSeg.map(s => s.job).join(", ") || "no segment"}; **skip** ${skipSeg.map(s => s.job).join(", ") || "no segment"}${testSeg.length ? `; **test first** ${testSeg.map(s => s.job).join(", ")}` : ""}. ${skipSeg.length ? `Skipping saves ${int(d3.sum(skipSeg, s => s.n))} calls (${eur(d3.sum(skipSeg, s => s.n) * cost)}) per campaign of this size.` : ""} Crosses (×) show the raw rate; dots and bars show what the model believes.`
+```
 
-| | Expected sales | Likely range (90%) | Actually happened | Profit |
-|---|---|---|---|---|
-| 2,000 random clients | 227 | 205–247 | **242** | ≈ €3,600 |
-| 2,000 model-chosen clients | 579 | 541–614 | **613** | ≈ €24,700 |
+::: {.callout-tip}
+## The "22%" segment
+A spreadsheet shows clients with no formal education converting at **22%**, twice the average. It comes from **18 calls**. The model gives that group a **53% chance** of being better than average at all, a coin flip. Budget moved on the strength of that 22% would have followed noise.
+:::
 
-**About 350 extra subscriptions and roughly seven times the profit for the same budget.** Both real outcomes fell inside the predicted ranges.
+### 2. We have a fixed budget. What if the model chooses whom to call?
 
-### 3. "What if we stop after 3 calls per client?"
+Tested on held-out clients the model had never seen. Bands show the likely range of sales (90%); **dots are what really happened**.
 
-- 7,635 clients were called 4 or more times. Their extra calls totalled **28,044 calls (€140,000)**.
-- Those extra calls produced **555 subscriptions (≈ €33,000)**. That's about **50 calls per sale**, or €250 spent to earn €60.
-- **A cap at 3 calls is profitable with near certainty**, saving roughly €100,000 net. The model agrees: expected loss 594 sales (range 561–626), in every simulated scenario smaller than the savings.
+```{ojs}
+viewof calls = Inputs.range([100, W.targeting.N.at(-1)], {value: 2000, step: 100, label: "Calls in the budget"})
+viewof tgView = Inputs.radio(["Sales", "Profit"], {value: "Sales", label: "Show"})
+```
 
-### 4. "What if interest rates rise from 1% to 4%?"
+```{ojs}
+//| output: false
+noisy = (draws, N) => draws.map((x, j) => x + W.noise[j] * Math.sqrt(Math.max(x * (1 - x / N), 0)))
+tg = W.targeting.N.map((N, i) => {
+  const t = noisy(W.targeting.targeted[i], N), r = noisy(W.targeting.random_rate.map(x => x * N), N)
+  const conv = v => tgView === "Sales" ? v : v * value - N * cost
+  return {N, t: ci(t.map(conv)), r: ci(r.map(conv)), obs: conv(W.targeting.observed[i]),
+          tSales: ci(t), rSales: ci(r), tProfit: ci(t.map(v => v * value - N * cost)), rProfit: ci(r.map(v => v * value - N * cost))}
+})
+cur = tg[Math.round(calls / 100) - 1]
+best = d3.greatest(tg, d => d.tProfit.mid)
+```
 
-![](results/whatif_interest_rate.png)
+```{ojs}
+html`${Plot.legend({color: {type: "categorical", domain: ["Model picks whom to call", "Random calls", "What really happened"], range: [navy, "#999", "#111"]}})}${Plot.plot({
+  height: 320, marginLeft: 60, grid: true,
+  x: {label: "Calls made →"},
+  y: {label: tgView === "Sales" ? "↑ Sales" : "↑ Profit (€)"},
+  marks: [
+    Plot.areaY(tg, {x: "N", y1: d => d.t.lo, y2: d => d.t.hi, fill: navy, fillOpacity: 0.2}),
+    Plot.line(tg, {x: "N", y: d => d.t.mid, stroke: navy, strokeWidth: 2}),
+    Plot.areaY(tg, {x: "N", y1: d => d.r.lo, y2: d => d.r.hi, fill: "#999", fillOpacity: 0.25}),
+    Plot.line(tg, {x: "N", y: d => d.r.mid, stroke: "#999", strokeWidth: 2}),
+    Plot.dot(tg.filter((_, i) => i % 4 === 3), {x: "N", y: "obs", fill: "#111", r: 2.5}),
+    tgView === "Profit" ? Plot.ruleY([0]) : null,
+    Plot.ruleX([calls], {stroke: red, strokeDasharray: "4,3"})
+  ]
+})}`
+```
 
-| 3-month Euribor | Expected conversion |
-|---|---|
-| 1% | 21.6% |
-| 2% | 15.5% |
-| 3% | 10.9% |
-| 4% | **7.5%, below break-even** |
+```{ojs}
+md`With **${int(calls)} calls**, letting the model choose brings **${int(cur.tSales.mid)} sales** (likely ${int(cur.tSales.lo)}–${int(cur.tSales.hi)}) against **${int(cur.rSales.mid)}** from random calling: **${int(cur.tSales.mid - cur.rSales.mid)} extra sales** for the same money. Profit: **${eur(cur.tProfit.mid)}** vs ${eur(cur.rProfit.mid)}.
 
-**Above roughly 3.7%, an untargeted campaign loses money.** At that point only the profitable segments from question 1 should be called.
+The most profitable budget for these ${int(W.targeting.pool)} clients is about **${int(best.N)} calls** (profit ${eur(best.tProfit.mid)}). Beyond that, each extra call costs more than it earns.`
+```
 
-### 5. "What if we move our landline contacts to mobile numbers?"
+### 3. What if we stop calling after a few attempts?
 
-- 15,044 clients were reached on a landline, converting at **5.2%**.
-- As mobile contacts the model expects **6.9%**, about **270 extra sales** (range 210–330).
-- **But 6.9% is still below break-even.** Switching channel alone does not make these clients worth calling; it has to be combined with targeting.
+Some clients were called ten times or more. Each extra attempt costs the same as the first, but converts far less often. Pick a maximum number of calls per client and see what you save versus what you lose.
 
-### 6. "What if we only re-contact clients who said yes last time?"
+```{ojs}
+viewof cap = Inputs.range([1, 10], {value: 3, step: 1, label: "Maximum calls per client"})
+```
 
-- 1,373 clients subscribed in the previous campaign. **65% of them subscribe again** (range 63–68%), eight times the break-even rate.
-- **This is the cheapest win in the data: call these clients first, every campaign.**
+```{ojs}
+capData = W.cap.map(c => {
+  const net = c.lost.map(l => c.calls_saved * cost - l * value)
+  return {...c, net: ci(net), p: share(net, x => x > 0), lostCi: ci(c.lost)}
+})
+capSel = capData[cap - 1]
+bestCap = d3.greatest(capData, d => d.net.mid)
+Plot.plot({
+  height: 280, marginLeft: 70, grid: true,
+  x: {label: "Maximum calls per client", tickFormat: d => d},
+  y: {label: "↑ Net saving per campaign (€)", tickFormat: "~s"},
+  marks: [
+    Plot.barY(capData, {x: "cap", y: d => d.net.mid, fill: d => d.cap === cap ? navy : "#b8c7d9"}),
+    Plot.ruleX(capData, {x: "cap", y1: d => d.net.lo, y2: d => d.net.hi, stroke: "#333"}),
+    Plot.ruleY([0])
+  ]
+})
+```
 
-## What this means for the manager
+```{ojs}
+md`Capping at **${cap} call${cap > 1 ? "s" : ""}** affects ${int(capSel.clients)} clients and saves **${int(capSel.calls_saved)} calls (${eur(capSel.calls_saved * cost)})**. It loses the sales those later calls would have made: **${int(capSel.observed_lost)}** in the data (model: ${int(capSel.lostCi.mid)}, ${int(capSel.lostCi.lo)}–${int(capSel.lostCi.hi)}). Net effect: **${eur(capSel.net.mid)}**, with a **${pct0(capSel.p)} chance** the cap pays off.
 
-1. **Call previous subscribers first**, then students and retirees.
-2. **Stop at 3 calls.**
-3. **Pause blue-collar contacts** and **run a small test** on services and entrepreneurs before deciding.
-4. **Re-check the plan when Euribor passes about 3.5%.**
+The attempts beyond call ${cap} convert at only **${pct(capSel.observed_lost / capSel.calls_saved)}**, against a break-even of ${pct(be)}. ${bestCap.net.mid > 0 ? `With your numbers the most profitable cap is **${bestCap.cap} call${bestCap.cap > 1 ? "s" : ""}**${bestCap.cap < 3 ? ". A cap of 3 is the conservative version: it still leaves room to reach clients who missed the first call" : ""}.` : "With your numbers, follow-up calls pay for themselves: no cap needed."}`
+```
 
-## Caveats
+### 4. What if interest rates change?
 
-- **Association, not proof of cause.** The data is observational. "Mobile converts better" may partly reflect *who* has a mobile number on file. Questions 4 and 5 should be confirmed with a small randomised test before a large change.
-- **Interest rate and time overlap.** Low rates coincide with the later, smaller campaigns of 2009–2010, so the rate curve also absorbs some changes in how campaigns were run.
-- **Different market, same method.** The numbers describe Portugal in 2008–2010. A Danish client would fit the same model to their own data.
+Term deposits sell when rates are low, because the bank offers them as a safe alternative. The 3-month Euribor moved between 0.6% and 5% while this data was collected. Choose a group of clients and a rate.
+
+```{ojs}
+viewof eurJob = Inputs.select(Object.keys(W.euribor.curves), {value: "All clients", label: "Clients"})
+viewof eur3m = Inputs.range([0.5, 5], {value: 4, step: 0.25, label: "3-month Euribor (%)"})
+```
+
+```{ojs}
+ec = W.euribor.grid.map((g, i) => ({g, ...ci(W.euribor.curves[eurJob][i])}))
+eurIdx = Math.round((eur3m - 0.5) / 0.25)
+eurNow = ec[eurIdx]
+eurP = share(W.euribor.curves[eurJob][eurIdx], x => x > be)
+cross = ec.find(d => d.mid < be)
+Plot.plot({
+  height: 300, marginLeft: 50, grid: true,
+  x: {label: "3-month Euribor (%) →"},
+  y: {label: "↑ Conversion rate", tickFormat: ".0%"},
+  marks: [
+    Plot.areaY(ec, {x: "g", y1: "lo", y2: "hi", fill: navy, fillOpacity: 0.2}),
+    Plot.line(ec, {x: "g", y: "mid", stroke: navy, strokeWidth: 2}),
+    Plot.ruleY([be], {stroke: red, strokeDasharray: "4,3"}),
+    Plot.dot([eurNow], {x: "g", y: "mid", fill: navy, r: 6, stroke: "white"}),
+    Plot.text([eurNow], {x: "g", y: "mid", text: d => pct(d.mid), dy: -14, fontWeight: "bold"})
+  ]
+})
+```
+
+```{ojs}
+md`At **${eur3m}% Euribor**, ${eurJob === "All clients" ? "the average client" : `a client in *${eurJob}*`} converts at **${pct(eurNow.mid)}** (${pct(eurNow.lo)}–${pct(eurNow.hi)}). Chance a call pays off: **${pct0(eurP)}**. Every 1,000 calls ${eurNow.mid * value - cost > 0 ? "earn" : "lose"} about **${eur(Math.abs(1000 * (eurNow.mid * value - cost)))}**. ${cross ? `For this group, calling stops paying once Euribor passes about **${cross.g}%**.` : "For this group, calling pays across the whole range of rates seen."}`
+```
+
+### 5. What if we reach landline clients on their mobile instead?
+
+Mobile calls convert better. But is switching channel enough to make landline clients worth calling?
+
+```{ojs}
+viewof sw = Inputs.range([0, 100], {value: 100, step: 5, label: "Landline clients moved to mobile (%)"})
+```
+
+```{ojs}
+chMix = W.channel.landline.map((l, j) => l + (sw / 100) * (W.channel.mobile[j] - l))
+chRows = [
+  {name: "Landline today", ...ci(W.channel.landline)},
+  {name: `After moving ${sw}% to mobile`, ...ci(chMix)}
+]
+chExtra = ci(W.channel.landline.map((l, j) => W.channel.n * (sw / 100) * (W.channel.mobile[j] - l)))
+Plot.plot({
+  height: 140, marginLeft: 180,
+  x: {label: "Conversion rate →", tickFormat: ".1%", domain: [0.04, Math.max(0.09, be + 0.01)], grid: true},
+  y: {label: null},
+  marks: [
+    Plot.ruleX([be], {stroke: red, strokeDasharray: "4,3"}),
+    Plot.link(chRows, {x1: "lo", x2: "hi", y1: "name", y2: "name", stroke: navy, strokeWidth: 3}),
+    Plot.dot(chRows, {x: "mid", y: "name", fill: navy, r: 6})
+  ]
+})
+```
+
+```{ojs}
+md`Moving ${sw}% of the ${int(W.channel.n)} landline clients to mobile adds about **${int(chExtra.mid)} sales** (${int(chExtra.lo)}–${int(chExtra.hi)}). Their conversion rises to **${pct(chRows[1].mid)}**, ${chRows[1].mid > be ? "**above break-even**: worth doing." : `**still below the ${pct(be)} break-even**. The channel helps, but these clients only pay off when combined with targeting (question 2).`}`
+```
+
+### 6. What if we start with last campaign's buyers?
+
+```{ojs}
+viewof prevN = Inputs.range([10, W.previous.n], {value: 500, step: 10, label: "Former buyers called"})
+```
+
+```{ojs}
+prevSales = noisy(W.previous.draws.map(r => r * prevN), prevN)
+prevCi = ci(prevSales)
+Plot.plot({
+  height: 220, marginLeft: 50,
+  x: {label: "Sales from these calls →"},
+  y: {label: "↑ Plausibility", ticks: []},
+  marks: [
+    Plot.rectY(prevSales, Plot.binX({y: "count"}, {x: d => d, fill: navy, fillOpacity: 0.7, thresholds: 25}))
+  ]
+})
+```
+
+```{ojs}
+md`Calling **${int(prevN)}** former buyers brings **${int(prevCi.mid)} sales** (${int(prevCi.lo)}–${int(prevCi.hi)}): about **${pct0(prevCi.mid / prevN)} convert**, ${(prevCi.mid / prevN / be).toFixed(0)} times the break-even rate (break-even would be ${int(prevN * be)} sales). Profit **${eur(prevCi.mid * value - prevN * cost)}**, or **${eur(prevN * cost / prevCi.mid)}** spent per sale. This is the cheapest win in the data: these clients go first, every campaign.`
+```
+
+## What the manager takes away
+
+With the default assumptions (€5 per call, €60 per sale), the plan writes itself:
+
+1. **Call previous buyers first.** Two in three buy again.
+2. **Let the model rank everyone else.** Same budget, about 2.5 times the sales.
+3. **Cap the follow-up calls.** Repeat attempts convert at 2–4%, far below break-even. A cap of three calls alone saves over €100,000; the data says even fewer attempts would pay.
+4. **Skip blue-collar contacts; test services and entrepreneurs** with a small campaign before committing.
+5. **Re-plan when Euribor passes about 3.5%.** Above that, untargeted calling loses money.
+
+And for each point, the manager knows **how sure** it is, because the model says so.
+
+## What Human Intelligence brings
+
+::: {.pitch}
+**Human knowledge in, honest numbers out.** Your team's experience goes into the model explicitly, as assumptions you can see and change. Not buried in a black box.
+
+**Uncertainty you can act on.** Every answer comes with its range and its probability. You'll know when the data is strong enough to commit, and when a small test is the better spend.
+
+**What-if, not just what-was.** Change a decision and see the consequence before the budget is spent, as on this page.
+
+**Checked against reality.** Every model is tested on data it has never seen, and we show you the result.
+
+**Yours to keep.** Open, reproducible code (Python, PyMC) and an interactive page like this one, built on your own data.
+:::
+
+Have campaign data, churn data, or any decision where the numbers are noisy and the stakes are real? **[Let's talk](../about.qmd)**.
+
+## Data, method and caveats
+
+- **Data:** S. Moro, P. Cortez and P. Rita (2014), *A Data-Driven Approach to Predict the Success of Bank Telemarketing*, Decision Support Systems 62:22–31. [UCI Machine Learning Repository](https://archive.ics.uci.edu/dataset/222/bank+marketing), CC BY 4.0. Calls from May 2008 to November 2010.
+- **Association, not proof of cause.** The data is observational. Mobile clients may differ from landline clients in ways the data doesn't record. Questions 4 and 5 should be confirmed with a small randomised test before a large change.
+- **Rates and time overlap.** Low Euribor coincides with the later, smaller campaigns, so the rate curve also absorbs changes in how campaigns were run.
+- **Different market, same method.** The numbers describe Portugal 2008–2010. A Danish client gets the same analysis fitted to their own data.
+- **Reproducible:** the full code is in this repository (`analysis.py`). Results on this page come from `results/web.json`, regenerated on every run.
